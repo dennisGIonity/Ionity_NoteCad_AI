@@ -1,8 +1,12 @@
 #!/bin/sh
 # Ionity Business Mind Map (IBMM) - Debian prerm | Ionity Global (Pty) Ltd | AEDI
+# Author: Dennis Grobler (Wabakipi) <dennis.g@ionity.digital>
 # Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
-# Stops any running IBMM (brain and companion of every user) before the files go away.
+# Stops any running IBMM (brain and companion of every user), then removes what the package made itself (the Python
+# environment and compiled files) so dpkg can remove the folders. postinst makes them again on an upgrade.
 set -e
 pkill -f "notecad_brain.serve" 2>/dev/null || true
 pkill -f "notecad_companion.api:app" 2>/dev/null || true
+rm -rf /opt/ibmm-notecad/venv
+find /opt/ibmm-notecad -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
 exit 0
