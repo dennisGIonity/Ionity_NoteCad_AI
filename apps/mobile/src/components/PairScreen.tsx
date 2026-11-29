@@ -32,8 +32,8 @@ export function PairScreen() {
     <main className="safe mx-auto flex min-h-full max-w-md flex-col gap-6 py-8">
       <header>
         <p className="text-xs uppercase tracking-[0.3em] text-sky-300/80">Ionity Business Mind Map (IBMM)</p>
-        <h1 className="mt-2 text-2xl font-semibold text-slate-50">Connect this phone to the farm</h1>
-        <p className="mt-2 text-sm text-slate-400">Notes are saved on the phone first and sent to the IBMM brain on the desktop or the Edge AI Node when the phone is on the farm network.</p>
+        <h1 className="mt-2 text-2xl font-semibold text-slate-50">Connect this phone to your organisation</h1>
+        <p className="mt-2 text-sm text-slate-400">Notes are saved on the phone first and sent to the IBMM brain on the desktop or the Edge AI Node when the phone is on your organisation's network.</p>
       </header>
 
       <section className="nc-glass rounded-2xl p-4">

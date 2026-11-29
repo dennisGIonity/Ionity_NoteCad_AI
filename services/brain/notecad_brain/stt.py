@@ -136,8 +136,8 @@ class WhisperSTT:
     # A punctuated sentence: a bare comma list makes Whisper drop punctuation, and then events do not split.
     # In the language of the note: on Afrikaans speech the English sentence cost 2 (turbo) to 7 (large-v3) points of
     # WER on FLEURS af_za, and English notes lost nothing (docs/perf/afrikaans-wer.json).
-    PROMPTS = {"en": "Farm notes about {terms}. Ask Sipho to check it before Friday.",
-               "af": "Plaasnotas oor {terms}. Vra Sipho om dit voor Vrydag na te gaan."}
+    PROMPTS = {"en": "Notes about {terms}. Ask Sipho to check it before Friday.",
+               "af": "Notas oor {terms}. Vra Sipho om dit voor Vrydag na te gaan."}
 
     @classmethod
     def prompt_for(cls, keyterms: list[str], lang: str | None) -> str | None:

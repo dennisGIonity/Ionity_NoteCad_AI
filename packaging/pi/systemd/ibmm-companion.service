@@ -1,0 +1,28 @@
+# Ionity Business Mind Map (IBMM) | Ionity Global (Pty) Ltd | AEDI | Policy 986 AED | License AED 900
+# The companion: learns the owner and answers from the brain's digest. Loopback only (:8787).
+[Unit]
+Description=IBMM companion
+After=network.target ibmm-ollama.service
+Wants=ibmm-ollama.service
+PartOf=ibmm.target
+
+[Service]
+Type=simple
+User=ibmm
+Group=ibmm
+EnvironmentFile=/opt/ibmm/config/companion.env
+EnvironmentFile=-/etc/ibmm/ibmm.env
+# the mode (install.sh --keyless writes it) is read last and wins
+EnvironmentFile=-/etc/ibmm/mode.env
+WorkingDirectory=/opt/ibmm/app/services/companion
+ExecStart=/opt/ibmm/venv/bin/python -m uvicorn notecad_companion.api:app --host 127.0.0.1 --port 8787
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ibmm
+
+[Install]
+WantedBy=ibmm.target

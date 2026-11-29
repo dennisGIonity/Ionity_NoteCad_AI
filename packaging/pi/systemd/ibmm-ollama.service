@@ -1,0 +1,23 @@
+# Ionity Business Mind Map (IBMM) | Ionity Global (Pty) Ltd | AEDI | Policy 986 AED | License AED 900
+# Local models for IBMM: Gemma 4 E2B (router + companion) and EmbeddingGemma (search), on the CPU, loopback only.
+[Unit]
+Description=IBMM local models (Ollama)
+After=network.target
+PartOf=ibmm.target
+
+[Service]
+Type=simple
+User=ibmm
+Group=ibmm
+EnvironmentFile=/opt/ibmm/config/ollama.env
+ExecStart=/opt/ibmm/ollama/bin/ollama serve
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/var/lib/ibmm
+
+[Install]
+WantedBy=ibmm.target

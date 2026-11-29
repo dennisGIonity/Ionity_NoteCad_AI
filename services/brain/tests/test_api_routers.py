@@ -337,10 +337,10 @@ def test_whisper_prompts_in_the_language_of_the_note():
     w._run(b"x", "af", ["Field South 704", "Sipho"])
     w._run(b"x", "en", ["Field South 704"])
     w._run(b"x", "af", [])
-    assert seen[0] == ("af", "Plaasnotas oor Field South 704, Sipho. Vra Sipho om dit voor Vrydag na te gaan.")
-    assert seen[1] == ("en", "Farm notes about Field South 704. Ask Sipho to check it before Friday.")
+    assert seen[0] == ("af", "Notas oor Field South 704, Sipho. Vra Sipho om dit voor Vrydag na te gaan.")
+    assert seen[1] == ("en", "Notes about Field South 704. Ask Sipho to check it before Friday.")
     assert seen[2] == ("af", None)                                     # no keyterms: no prompt
-    assert WhisperSTT.prompt_for(["Pump"], "zu") == "Farm notes about Pump. Ask Sipho to check it before Friday."
+    assert WhisperSTT.prompt_for(["Pump"], "zu") == "Notes about Pump. Ask Sipho to check it before Friday."
 
 
 def test_stt_is_warmed_at_startup(tmp_path):

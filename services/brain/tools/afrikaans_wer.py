@@ -107,8 +107,8 @@ def main() -> None:
                 rows.append((wavs[r[1]], r[3]))
     rows = rows[: a.n]
     terms = keyterms(a.brain, a.ws)
-    en_prompt = f"Farm notes about {', '.join(terms)}. Ask Sipho to check it before Friday."
-    af_prompt = f"Plaasnotas oor {', '.join(terms)}. Vra Sipho om dit voor Vrydag na te gaan."
+    en_prompt = f"Notes about {', '.join(terms)}. Ask Sipho to check it before Friday."
+    af_prompt = f"Notas oor {', '.join(terms)}. Vra Sipho om dit voor Vrydag na te gaan."
 
     s = Settings()
     _cuda_dll_dirs()

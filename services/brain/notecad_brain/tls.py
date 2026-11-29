@@ -1,7 +1,7 @@
 # Ionity Business Mind Map (IBMM) - Brain | Ionity Global (Pty) Ltd | AEDI
 # Author: Dennis Grobler (Wabakipi) <dennis.g@ionity.digital>
 # Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
-"""TLS for the farm network (POPIA review, fix 4). On the LAN the brain speaks HTTPS with its own certificate, made
+"""TLS for the local network (POPIA review, fix 4). On the LAN the brain speaks HTTPS with its own certificate, made
 once per data folder and kept for ten years. No certificate authority vouches for it: phones and other brains trust
 exactly this certificate, by its SHA-256 fingerprint, which the pairing QR and every invite link carry (pinning).
 A new certificate therefore means pairing again, so it is never replaced on its own."""

@@ -1,0 +1,8 @@
+# Ionity Business Mind Map (IBMM) | Ionity Global (Pty) Ltd | AEDI | Policy 986 AED | License AED 900
+# The whole IBMM server: sudo systemctl start|stop|restart|status ibmm.target
+[Unit]
+Description=IBMM server (models, companion, brain)
+Wants=ibmm-ollama.service ibmm-companion.service ibmm-brain.service
+
+[Install]
+WantedBy=multi-user.target

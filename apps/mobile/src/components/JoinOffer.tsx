@@ -45,7 +45,7 @@ export function JoinOffer() {
         {preview && (
           <dl className="mt-3 space-y-1 text-sm">
             <div className="flex gap-2"><dt className="w-24 text-slate-400">You</dt><dd className="text-slate-100">{preview.name}</dd></div>
-            <div className="flex gap-2"><dt className="w-24 text-slate-400">Branches</dt><dd className="text-slate-100">{preview.scope.length ? preview.scope.join(', ') : 'the whole farm'}</dd></div>
+            <div className="flex gap-2"><dt className="w-24 text-slate-400">Branches</dt><dd className="text-slate-100">{preview.scope.length ? preview.scope.join(', ') : 'the whole organisation'}</dd></div>
             <div className="flex gap-2"><dt className="w-24 text-slate-400">Brain</dt><dd className="break-all text-slate-300">{join.url}</dd></div>
             {current && <div className="flex gap-2"><dt className="w-24 text-slate-400">Now</dt><dd className="text-amber-200">This phone leaves {current.name ?? current.ws}</dd></div>}
           </dl>

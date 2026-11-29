@@ -2,7 +2,7 @@
 # Author: Dennis Grobler (Wabakipi) <dennis.g@ionity.digital>
 # Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
 #
-# Lets phones on the farm network reach the IBMM brain (HTTPS :9788) and the Edge AI Node (HTTPS :9789).
+# Lets phones on the local network reach the IBMM brain (HTTPS :9788) and the Edge AI Node (HTTPS :9789).
 # Plain HTTP (:8788, :8789) stays on this PC only; an older rule for those ports is removed here.
 # Inbound TCP only, Private network profile only, and only from the local subnet.
 # Run it once yourself, as Administrator (it asks for elevation if needed):

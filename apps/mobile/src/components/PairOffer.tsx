@@ -40,7 +40,7 @@ export function PairOffer() {
         </h2>
         <dl className="mt-3 space-y-1 text-sm">
           <div className="flex gap-2"><dt className="w-24 text-slate-400">Brain</dt><dd className="break-all text-slate-100">{offer.url}</dd></div>
-          <div className="flex gap-2"><dt className="w-24 text-slate-400">Farm</dt><dd className="text-slate-100">{offer.ws}</dd></div>
+          <div className="flex gap-2"><dt className="w-24 text-slate-400">Workspace</dt><dd className="text-slate-100">{offer.ws}</dd></div>
           {switching && <div className="flex gap-2"><dt className="w-24 text-slate-400">Now</dt><dd className="break-all text-slate-300">{current!.url} ({current!.name ?? current!.ws})</dd></div>}
         </dl>
         <p className="mt-3 text-xs text-slate-400">Only connect to a brain you started yourself (the code on your desktop's "Pair a phone").</p>

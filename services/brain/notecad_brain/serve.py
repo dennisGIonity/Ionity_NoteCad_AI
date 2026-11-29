@@ -6,7 +6,7 @@
     python -m notecad_brain.serve --port 8788                      this PC only: http://127.0.0.1:8788
     python -m notecad_brain.serve --port 8788 --lan                ... and phones: https://<LAN address>:9788
 
-Plain HTTP stays on loopback; the farm network gets HTTPS only, with the certificate of tls.py (POPIA review, fix 4).
+Plain HTTP stays on loopback; the local network gets HTTPS only, with the certificate of tls.py (POPIA review, fix 4).
 The log goes to <logs>/api.log, a new file every Monday, four weeks kept, with tokens and tickets blanked (fix 3)."""
 from __future__ import annotations
 
@@ -53,7 +53,7 @@ def setup_logging(logs: str | Path, keep_weeks: int = 4) -> None:
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(prog="notecad_brain.serve")
     ap.add_argument("--port", type=int, default=8788)
-    ap.add_argument("--lan", action="store_true", help="also HTTPS on the farm network")
+    ap.add_argument("--lan", action="store_true", help="also HTTPS on the local network")
     ap.add_argument("--tls-port", type=int, default=None, help="default: --port + 1000")
     ap.add_argument("--tls-dir", default=None, help="where cert.pem and key.pem live (default: <data>/tls)")
     ap.add_argument("--logs", default=None, help="log folder (default: <data>/logs)")
