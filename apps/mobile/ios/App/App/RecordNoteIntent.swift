@@ -9,7 +9,7 @@ import Foundation
 @available(iOS 16.0, *)
 struct RecordNoteIntent: AppIntent {
     static var title: LocalizedStringResource = "Record an IBMM note"
-    static var description = IntentDescription("Opens IBMM and starts recording a voice note for the farm map.")
+    static var description = IntentDescription("Opens IBMM and starts recording a voice note for your mind map.")
     static var openAppWhenRun: Bool = true
 
     @MainActor

@@ -75,7 +75,10 @@ if [ "$KEYLESS" = 0 ]; then
   fi
   [ "$mem_gb" -ge 7 ] || warn "Gemma 4 E2B wants 8 GB of memory; this board has ${mem_gb} GB. Consider --keyless."
 fi
-need_gb=$([ "$KEYLESS" = 1 ] && echo 2 || echo 9)
+gb() { du -scBG "$@" 2>/dev/null | awk 'END { gsub("G", "", $1); print $1 + 0 }'; }
+need_gb=$(( $(gb "$PKG/python" "$PKG/wheels" "$PKG/app") * 2 + 1 ))
+[ "$KEYLESS" = 1 ] || need_gb=$(( need_gb + $(gb "$PKG/ollama") * 3 + $(gb "$MODELS") * 2 ))
+if [ -d "$DATA/brain" ] || [ -d "$DATA/companion" ]; then need_gb=$(( need_gb + $(gb "$DATA/brain" "$DATA/companion") )); fi
 free_gb=$(df -P -BG "$(dirname "$DATA")" | awk 'NR==2 { gsub("G", "", $4); print $4 }')
 [ "$free_gb" -ge "$need_gb" ] || die "${free_gb} GB free on $(dirname "$DATA"); IBMM needs about ${need_gb} GB"
 info "${free_gb} GB free"
@@ -97,8 +100,13 @@ if [ -d "$DATA/brain" ] || [ -d "$DATA/companion" ]; then
   stop_ibmm
   bak="$DATA/archive/pre-upgrade-$STAMP"
   mkdir -p "$bak"
-  for d in brain companion; do [ -d "$DATA/$d" ] && cp -a "$DATA/$d" "$bak/"; done
-  src=$(find "$DATA/brain" "$DATA/companion" -type f 2>/dev/null | wc -l)
+  srcs=()
+  for d in brain companion; do
+    [ -d "$DATA/$d" ] || continue
+    srcs+=("$DATA/$d")
+    cp -a "$DATA/$d" "$bak/" || { rm -rf "$bak"; die "backup to $bak failed (disk full?): nothing was changed"; }
+  done
+  src=$(find "${srcs[@]}" -type f | wc -l)
   dst=$(find "$bak" -type f | wc -l)
   [ "$src" = "$dst" ] || die "backup incomplete ($dst of $src files in $bak): nothing was changed"
   info "backup: $bak ($dst files)"
@@ -116,8 +124,9 @@ cp -a "$PKG/python" "$PKG/app" "$PKG/config" "$PKG/systemd" "$PREFIX/"
 cp "$PKG/uninstall.sh" "$PKG/VERSION" "$PREFIX/"
 "$PREFIX/python/bin/python3" -m venv "$PREFIX/venv"
 extras=$([ "$KEYLESS" = 1 ] && echo "" || echo "[whisper]")
+brain_whl="$(ls "$PKG"/wheels/notecad_brain-*.whl)"; comp_whl="$(ls "$PKG"/wheels/notecad_companion-*.whl)"
 "$PREFIX/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-index --find-links "$PKG/wheels" \
-  "notecad-companion" "notecad-brain$extras" || die "installing the Python packages failed (see above); re-run when fixed"
+  "$comp_whl" "$brain_whl$extras" || die "installing the Python packages failed (see above); re-run when fixed"
 info "$("$PREFIX/venv/bin/python" -c 'import fastapi, notecad_brain, notecad_companion; print("FastAPI", fastapi.__version__)')"
 chown -R root:root "$PREFIX"
 chmod -R go-w "$PREFIX"
@@ -134,6 +143,7 @@ else
   [ -x "$PREFIX/ollama/bin/ollama" ] || die "ollama did not unpack to $PREFIX/ollama/bin/ollama"
   cp -a "$MODELS/whisper/faster-whisper-small" "$PREFIX/models/whisper/"
   chown -R root:root "$PREFIX/ollama" "$PREFIX/models"
+  chmod -R u+rwX,go+rX,go-w "$PREFIX/ollama" "$PREFIX/models"   # the services run as ibmm
   info "Ollama $("$PREFIX/ollama/bin/ollama" --version 2>/dev/null | awk '{print $NF}'), Whisper small"
 fi
 
@@ -145,7 +155,8 @@ if [ ! -f "$ETC/ibmm.env" ]; then
 else
   info "kept as it is"
 fi
-if ! grep -qE '^NC_BRAIN_API_TOKEN=.+' "$ETC/ibmm.env"; then
+cur="$(sed -n 's/^NC_BRAIN_API_TOKEN=//p' "$ETC/ibmm.env" | tail -n1 | tr -d "\"' \t\r")"
+if [ "${#cur}" -lt 16 ]; then   # empty, quoted-empty or too short: write a new one
   tok="$("$PREFIX/venv/bin/python" -c 'import secrets; print(secrets.token_urlsafe(32))')"
   if grep -q '^NC_BRAIN_API_TOKEN=' "$ETC/ibmm.env"; then
     sed -i "s#^NC_BRAIN_API_TOKEN=.*#NC_BRAIN_API_TOKEN=$tok#" "$ETC/ibmm.env"
@@ -155,6 +166,7 @@ if ! grep -qE '^NC_BRAIN_API_TOKEN=.+' "$ETC/ibmm.env"; then
   unset tok
   info "a new network token is in $ETC/ibmm.env (not shown here)"
 fi
+unset cur
 chown root:ibmm "$ETC/ibmm.env"; chmod 0640 "$ETC/ibmm.env"
 
 # ------------------------------------------------------------------ 6. services
@@ -164,9 +176,20 @@ units="ibmm-companion.service ibmm-brain.service ibmm.target"
 start_bg() {  # name, workdir, command...: the same environment files systemd reads, as background processes
   local name="$1" wd="$2"; shift 2
   local files="$PREFIX/config/$name.env"
-  [ "$name" = ollama ] || files="$files $ETC/ibmm.env $ETC/mode.env"
+  if [ "$name" = ollama ]; then files="$files $ETC/ollama.env"; else files="$files $ETC/ibmm.env $ETC/mode.env"; fi
+  # shellcheck disable=SC2016  # the inner script is single-quoted on purpose: it runs as ibmm
   runuser -u ibmm -- bash -c '
-    set -a; for f in '"$files"'; do [ -f "$f" ] && . "$f"; done; set +a
+    q="$(printf "\047")"
+    for f in '"$files"'; do
+      [ -f "$f" ] || continue
+      while IFS= read -r l || [ -n "$l" ]; do
+        case "$l" in ""|"#"*|";"*) continue ;; esac
+        k="${l%%=*}"; v="${l#*=}"
+        case "$v" in \"*\"|"$q"*"$q") [ "${#v}" -ge 2 ] && v="${v:1:${#v}-2}" ;; esac
+        export -- "$k=$v"
+      done < "$f"
+    done
+    if [ "$1" = brain-guard ]; then shift; [ -n "${NC_BRAIN_API_TOKEN:-}" ] || { echo "NC_BRAIN_API_TOKEN is empty: refusing to listen on the network" >&2; exit 1; }; fi
     cd "$0" && exec "$@"' "$wd" "$@" >"$DATA/run/$name.out" 2>&1 &
   echo $! > "$DATA/run/$name.pid"
 }
@@ -209,7 +232,7 @@ if [ "$SYSTEMD" = 1 ]; then
 else
   start_bg companion "$PREFIX/app/services/companion" "$PREFIX/venv/bin/python" -m uvicorn notecad_companion.api:app \
     --host 127.0.0.1 --port 8787
-  start_bg brain "$PREFIX/app/services/brain" "$PREFIX/venv/bin/python" -m notecad_brain.serve --port 8788 --lan \
+  start_bg brain "$PREFIX/app/services/brain" brain-guard "$PREFIX/venv/bin/python" -m notecad_brain.serve --port 8788 --lan \
     --logs "$DATA/brain/logs"
 fi
 wait_url http://127.0.0.1:8787/health companion 60 || die "the companion did not start: journalctl -u ibmm-companion"

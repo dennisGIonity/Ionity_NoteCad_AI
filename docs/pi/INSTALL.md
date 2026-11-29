@@ -122,3 +122,7 @@ sudo systemctl start ibmm.target
 | `NC_BRAIN_RULES_FAST_PATH` | `1` | Plain reports the rules are sure of skip the model |
 | `NC_BRAIN_SYNC_TARGET` | empty | Another IBMM brain or Edge AI Node to keep in step with |
 | `ANTHROPIC_API_KEY`, `NC_BRAIN_DEEPGRAM_KEY` | empty | Cloud engines: used only with a key **and** the owner's tick in the privacy notice |
+
+Values are taken literally, with no shell expansion. Ollama settings (for example `OLLAMA_KEEP_ALIVE`) go in an optional
+`/etc/ibmm/ollama.env`, which Ollama reads instead of `ibmm.env`, so it never gets the keys or the token. The brain refuses to
+start if `NC_BRAIN_API_TOKEN` is empty, because the token guards the network listener on :9788.

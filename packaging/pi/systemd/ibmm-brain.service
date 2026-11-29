@@ -16,6 +16,8 @@ EnvironmentFile=-/etc/ibmm/ibmm.env
 # the mode (install.sh --keyless writes it) is read last and wins
 EnvironmentFile=-/etc/ibmm/mode.env
 WorkingDirectory=/opt/ibmm/app/services/brain
+# the network listener (:9788) is guarded by the token: never start it without one
+ExecStartPre=/bin/sh -c 'test -n "$$NC_BRAIN_API_TOKEN" || { echo "NC_BRAIN_API_TOKEN is empty in /etc/ibmm/ibmm.env: refusing to listen on the network" >&2; exit 1; }'
 ExecStart=/opt/ibmm/venv/bin/python -m notecad_brain.serve --port 8788 --lan --logs /var/lib/ibmm/brain/logs
 Restart=on-failure
 RestartSec=5

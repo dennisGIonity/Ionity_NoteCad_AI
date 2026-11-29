@@ -21,7 +21,12 @@ done
 DATA=/var/lib/ibmm
 
 if command -v systemctl >/dev/null && [ -d /run/systemd/system ]; then
-  systemctl disable --now ibmm.target ibmm-brain.service ibmm-companion.service ibmm-ollama.service 2>/dev/null || true
+  # stop all (missing units are skipped), then disable only the units that exist: one missing unit (a keyless
+  # install has no ibmm-ollama) would make a combined disable fail and leave every unit enabled
+  systemctl stop ibmm.target ibmm-brain.service ibmm-companion.service ibmm-ollama.service 2>/dev/null || true
+  for u in ibmm.target ibmm-brain.service ibmm-companion.service ibmm-ollama.service; do
+    if [ -f "/etc/systemd/system/$u" ]; then systemctl disable --quiet "$u" 2>/dev/null || true; fi
+  done
   rm -f /etc/systemd/system/ibmm.target /etc/systemd/system/ibmm-brain.service \
         /etc/systemd/system/ibmm-companion.service /etc/systemd/system/ibmm-ollama.service
   systemctl daemon-reload
@@ -39,6 +44,7 @@ if [ "$PURGE" = 1 ]; then
     read -r -p "  Delete ALL IBMM data in $DATA and the settings in /etc/ibmm? This cannot be undone. Type DELETE: " ans
     [ "$ans" = DELETE ] || { echo "  Kept $DATA and /etc/ibmm."; exit 0; }
   fi
+  pkill -u ibmm 2>/dev/null || true; sleep 1
   rm -rf "$DATA" /etc/ibmm
   id ibmm >/dev/null 2>&1 && userdel ibmm 2>/dev/null || true
   echo "  Data, settings and the ibmm user removed."

@@ -33,7 +33,7 @@ final class TusUploader {
 
     private static HttpURLConnection open(String url, String method, String token) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
-        TlsPin.secure(c);  // the farm brain's own certificate, when this phone has a pin for it
+        TlsPin.secure(c);  // the brain's own certificate, when this phone has a pin for it
         c.setRequestMethod(method);
         c.setConnectTimeout(10000);
         c.setReadTimeout(30000);
@@ -83,8 +83,8 @@ final class TusUploader {
             int s = c.getResponseCode();
             if (s != 201) {
                 c.disconnect();
-                // 404 here: the workspace is not on that brain (paired to another farm), so retrying cannot help
-                throw new Rejected(s, s == 404 ? "This farm is not on the brain: pair again" : "The brain answered " + s);
+                // 404 here: the workspace is not on that brain (paired to another brain), so retrying cannot help
+                throw new Rejected(s, s == 404 ? "This workspace is not on the brain: pair again" : "The brain answered " + s);
             }
             String loc = c.getHeaderField("Location");
             uploadUrl = loc == null ? null : new URL(new URL(endpoint), loc).toString();  // relative or absolute

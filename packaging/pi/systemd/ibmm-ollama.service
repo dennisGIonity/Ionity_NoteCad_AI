@@ -10,6 +10,8 @@ Type=simple
 User=ibmm
 Group=ibmm
 EnvironmentFile=/opt/ibmm/config/ollama.env
+# optional overrides, kept on upgrade (not ibmm.env: Ollama never gets the API keys or the token)
+EnvironmentFile=-/etc/ibmm/ollama.env
 ExecStart=/opt/ibmm/ollama/bin/ollama serve
 Restart=on-failure
 RestartSec=5

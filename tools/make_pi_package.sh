@@ -80,21 +80,28 @@ plats="$plats --platform manylinux2014_${ARCH}"
 # shellcheck disable=SC2086
 python3 -m pip download --quiet --disable-pip-version-check --only-binary=:all: --python-version "$PY_VERSION" \
   --implementation cp $plats -d "$pkg/wheels" --find-links "$work/local" \
-  "notecad-brain[whisper]" notecad-companion
+  "$(ls "$work"/local/notecad_brain-*.whl)[whisper]" "$(ls "$work"/local/notecad_companion-*.whl)"
+# the two IBMM packages come from this tree only, by file: a same-named package on PyPI can never stand in
+rm -f "$pkg"/wheels/notecad_*.whl
 cp "$work"/local/*.whl "$pkg/wheels/"
+[ "$(find "$pkg/wheels" -name 'notecad_*' | wc -l)" = 2 ] || { echo "unexpected notecad_* wheels in the package" >&2; exit 1; }
 
 if [ "$OLLAMA" = 1 ]; then
   say "Ollama ($OLLAMA_VERSION, linux-$OARCH)"
   mkdir -p "$pkg/ollama"
   if [ "$OLLAMA_VERSION" = latest ]; then base="https://github.com/ollama/ollama/releases/latest/download"
   else base="https://github.com/ollama/ollama/releases/download/v${OLLAMA_VERSION#v}"; fi
-  if fetch "$base/ollama-linux-$OARCH.tgz" "$pkg/ollama/ollama-linux.tgz" 2>/dev/null; then :
+  mkdir -p "$work/ollama"
+  if fetch "$base/ollama-linux-$OARCH.tgz" "$work/ollama.tgz" 2>/dev/null; then
+    tar -xzf "$work/ollama.tgz" -C "$work/ollama"
   else
-    # newer releases ship .tar.zst: repack to .tgz so the Pi needs no zstd
+    # newer releases ship .tar.zst
     fetch "$base/ollama-linux-$OARCH.tar.zst" "$work/ollama.tar.zst"
-    mkdir -p "$work/ollama"; tar --use-compress-program=unzstd -xf "$work/ollama.tar.zst" -C "$work/ollama"
-    tar -czf "$pkg/ollama/ollama-linux.tgz" -C "$work/ollama" .
+    tar --use-compress-program=unzstd -xf "$work/ollama.tar.zst" -C "$work/ollama"
   fi
+  # a Pi has no NVIDIA or AMD GPU: the CUDA / ROCm / Jetson libraries (about 2.3 GB) stay out; Ollama runs on the CPU
+  rm -rf "$work"/ollama/lib/ollama/cuda_* "$work"/ollama/lib/ollama/rocm* "$work"/ollama/lib/ollama/*jetpack*
+  tar -czf "$pkg/ollama/ollama-linux.tgz" -C "$work/ollama" .   # .tgz: the Pi needs no zstd
   tar -tzf "$pkg/ollama/ollama-linux.tgz" | grep -qE '(^|/)bin/ollama$' || { echo "no bin/ollama in the Ollama archive" >&2; exit 1; }
 fi
 

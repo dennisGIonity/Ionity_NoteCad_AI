@@ -54,7 +54,7 @@ foreach ($p in $Ports) {
     # the firewall refuses '|' in a description
     New-NetFirewallRule -DisplayName $name -Group $group -Direction Inbound -Action Allow -Protocol TCP `
       -LocalPort $p -Profile Private -RemoteAddress LocalSubnet -ErrorAction Stop `
-      -Description "Phones on the farm LAN reach IBMM. Policy 986 AED, License AED 900, Ionity Global (Pty) Ltd" | Out-Null
+      -Description "Phones on the local network reach IBMM. Policy 986 AED, License AED 900, Ionity Global (Pty) Ltd" | Out-Null
     Write-Host "  [ OK ] allowed TCP $p from the local subnet (Private networks)" -ForegroundColor Green
   } catch {
     Write-Host "  [FAIL] TCP ${p}: $($_.Exception.Message)" -ForegroundColor Red
@@ -66,7 +66,7 @@ if ($public) {
   Write-Host ""
   Write-Host "  Note: this network is set to Public, so the Private-only rules do not apply on it:" -ForegroundColor Yellow
   $public | ForEach-Object { Write-Host "    $($_.Name)" -ForegroundColor Yellow }
-  Write-Host "  If it is your own farm/office network, make it Private (Settings > Network > Properties), or run:" -ForegroundColor Yellow
+  Write-Host "  If it is your own home/office network, make it Private (Settings > Network > Properties), or run:" -ForegroundColor Yellow
   $public | ForEach-Object { Write-Host "    Set-NetConnectionProfile -InterfaceIndex $($_.InterfaceIndex) -NetworkCategory Private" -ForegroundColor Yellow }
 }
 Show-State
