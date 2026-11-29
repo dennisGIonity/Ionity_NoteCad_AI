@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=IBMM NoteCad
+GenericName=Business mind map
+Comment=Ionity Business Mind Map: talk, and your notes are filed on the mind map of your business
+Exec=sh -c "ibmm start"
+Icon=ibmm-notecad
+Terminal=false
+Categories=Office;ProjectManagement;
+Keywords=notes;voice;mind map;farm;tasks;

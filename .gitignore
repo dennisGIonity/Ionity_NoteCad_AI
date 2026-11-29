@@ -47,3 +47,6 @@ Thumbs.db
 
 # Playwright HTML report (a copy is kept in docs/media/playwright-report)
 apps/desktop/playwright-report/
+
+# Distribution builds for download (tools/make_debian_package.sh) - never committed
+/downloads/

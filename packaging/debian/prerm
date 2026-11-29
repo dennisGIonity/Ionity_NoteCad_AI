@@ -1,0 +1,8 @@
+#!/bin/sh
+# Ionity Business Mind Map (IBMM) - Debian prerm | Ionity Global (Pty) Ltd | AEDI
+# Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
+# Stops any running IBMM (brain and companion of every user) before the files go away.
+set -e
+pkill -f "notecad_brain.serve" 2>/dev/null || true
+pkill -f "notecad_companion.api:app" 2>/dev/null || true
+exit 0

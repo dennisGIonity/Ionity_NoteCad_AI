@@ -1,0 +1,13 @@
+#!/bin/sh
+# Ionity Business Mind Map (IBMM) - Debian postrm | Ionity Global (Pty) Ltd | AEDI
+# Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
+# Removes the Python environment and compiled files the package made. Users' business data in
+# ~/.local/share/ibmm-notecad is never touched: each user deletes their own (README_SETUP.md, section 9).
+set -e
+case "$1" in
+  remove|purge)
+    rm -rf /opt/ibmm-notecad/venv
+    find /opt/ibmm-notecad -name __pycache__ -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    ;;
+esac
+exit 0

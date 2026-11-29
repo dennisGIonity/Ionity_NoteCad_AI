@@ -1,0 +1,223 @@
+#!/usr/bin/env bash
+# Ionity Business Mind Map (IBMM) - Debian launcher | Ionity Global (Pty) Ltd | AEDI
+# Author: Dennis Grobler (Wabakipi) <dennis.g@ionity.digital>
+# Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
+#
+# ibmm start [--showcase] [--lan] [--no-open]   companion :8787 and brain :8788, then the app in the browser
+# ibmm stop | status | open | logs [brain|companion] | showcase | version
+# sudo ibmm setup-voice [--gpu]                 voice notes: Whisper into the app's Python environment
+# ibmm setup-models                             local AI: Gemma 4 E2B + EmbeddingGemma registered in Ollama
+#
+# Each user has their own business data in ${XDG_DATA_HOME:-~/.local/share}/ibmm-notecad. The app lives in
+# /opt/ibmm-notecad (read-only). Nothing here reads a secret; cloud services stay off.
+set -euo pipefail
+
+APP="${IBMM_HOME:-/opt/ibmm-notecad}"
+VENV="$APP/venv"
+PY="$VENV/bin/python"
+DATA="${IBMM_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/ibmm-notecad}"
+RUN="$DATA/run"
+MODELS="$DATA/models"
+BRAIN_PORT="${IBMM_BRAIN_PORT:-8788}"
+COMPANION_PORT="${IBMM_COMPANION_PORT:-8787}"
+OLLAMA="${OLLAMA_HOST_URL:-http://127.0.0.1:11434}"
+URL="http://127.0.0.1:$BRAIN_PORT/"
+export PYTHONPATH="$APP/services/brain:$APP/services/companion"
+export PYTHONDONTWRITEBYTECODE=1
+
+say()  { printf '  %s\n' "$*"; }
+ok()   { printf '  \033[32mOK\033[0m   %s\n' "$*"; }
+warn() { printf '  \033[33mWARN\033[0m %s\n' "$*"; }
+die()  { printf '  \033[31mFAIL\033[0m %s\n' "$*" >&2; exit 1; }
+
+need_venv() {
+  [ -x "$PY" ] || die "the app's Python environment is missing ($VENV). Repair it with: sudo dpkg-reconfigure ibmm-notecad"
+}
+port_busy() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; }
+alive() { [ -f "$RUN/$1.pid" ] && kill -0 "$(cat "$RUN/$1.pid")" 2>/dev/null; }
+get() { curl -fsS --max-time "${2:-3}" "$1" 2>/dev/null; }
+
+wait_up() {  # url name
+  for _ in $(seq 1 120); do
+    alive "$2" || { die "$2 stopped while starting: see $DATA/$2/serve.out"; }
+    get "$1" >/dev/null && { ok "$2 up: $1"; return 0; }
+    sleep 0.5
+  done
+  die "$2 did not answer at $1 (see $DATA/$2/serve.out)"
+}
+
+has_ollama_models() {
+  local tags; tags="$(get "$OLLAMA/api/tags" 2>/dev/null)" || return 1
+  [[ "$tags" == *notecad-gemma4-e2b* && "$tags" == *notecad-embeddinggemma* ]]
+}
+has_whisper() { "$PY" -c "import faster_whisper" 2>/dev/null; }
+
+open_app() {
+  if [ -n "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xdg-open >/dev/null; then
+    xdg-open "$URL" >/dev/null 2>&1 &
+    say "opened $URL"
+  else
+    say "open $URL in a browser on this computer"
+  fi
+}
+
+cmd_start() {
+  local showcase=0 lan=0 open=1
+  for a in "$@"; do
+    case "$a" in
+      --showcase) showcase=1 ;; --lan) lan=1 ;; --no-open) open=0 ;;
+      *) die "unknown option $a (ibmm help)" ;;
+    esac
+  done
+  need_venv
+  mkdir -p "$RUN" "$DATA/brain/logs" "$DATA/brain/audio" "$DATA/companion" "$MODELS/whisper"
+  if alive brain && alive companion; then say "IBMM is already running"; cmd_status; [ $open = 1 ] && open_app; return 0; fi
+  cmd_stop quiet
+  for p in "$COMPANION_PORT" "$BRAIN_PORT"; do
+    port_busy "$p" && die "port $p is in use by another program (stop it, or set IBMM_BRAIN_PORT / IBMM_COMPANION_PORT)"
+  done
+
+  # what this computer can do: local AI if Ollama has the two models, voice if Whisper is installed
+  local mode="basic" routers="rules" embed="hash" stt="none"
+  if has_ollama_models; then mode="local AI"; routers="local,rules"; embed="openai"; fi
+  if has_whisper; then stt="whisper"; fi
+  say "IBMM $(cat "$APP/VERSION" 2>/dev/null) - mode: $mode, voice notes: $([ $stt = none ] && echo off || echo on)"
+
+  (
+    export NC_COMPANION_DATA_DIR="$DATA/companion" NC_COMPANION_BRAIN_URL="http://127.0.0.1:$BRAIN_PORT"
+    if [ "$mode" = "local AI" ]; then
+      export NC_COMPANION_LLM_BACKEND=openai NC_COMPANION_OPENAI_BASE_URL="$OLLAMA" \
+             NC_COMPANION_OPENAI_MODEL=notecad-gemma4-e2b NC_COMPANION_EMBED_BACKEND=openai \
+             NC_COMPANION_EMBED_BASE_URL="$OLLAMA" NC_COMPANION_EMBED_MODEL=notecad-embeddinggemma
+    else
+      export NC_COMPANION_LLM_BACKEND=none NC_COMPANION_EMBED_BACKEND=hash
+    fi
+    cd "$DATA/companion"
+    nohup "$PY" -m uvicorn notecad_companion.api:app --host 127.0.0.1 --port "$COMPANION_PORT" \
+      >"$DATA/companion/serve.out" 2>&1 &
+    echo $! >"$RUN/companion.pid"
+  )
+  (
+    unset ANTHROPIC_API_KEY NC_BRAIN_DEEPGRAM_KEY NC_BRAIN_SYNC_TARGET || true
+    export NC_BRAIN_DB_URL="sqlite:///$DATA/brain/brain.db" NC_BRAIN_AUDIO_DIR="$DATA/brain/audio" \
+           NC_BRAIN_UI_DIR="$APP/apps/desktop/dist" NC_BRAIN_WHISPER_DIR="$MODELS/whisper" \
+           NC_BRAIN_ROUTERS="$routers" NC_BRAIN_EMBED_BACKEND="$embed" NC_BRAIN_STT="$stt" \
+           NC_BRAIN_LOCAL_BASE_URL="$OLLAMA" NC_BRAIN_EMBED_BASE_URL="$OLLAMA" \
+           NC_BRAIN_COMPANION_URL="http://127.0.0.1:$COMPANION_PORT" NC_BRAIN_WORKER_ID="brain" NC_BRAIN_WORKER=1 \
+           NC_BRAIN_TIMEZONE="${IBMM_TIMEZONE:-Africa/Johannesburg}"
+    local extra=()
+    if [ $lan = 1 ]; then
+      export NC_BRAIN_BIND=0.0.0.0
+      [ -n "${NC_BRAIN_API_TOKEN:-}" ] || die "--lan needs NC_BRAIN_API_TOKEN set (phones use it): see README_SETUP.md, section 7"
+      extra=(--lan)
+    else
+      export NC_BRAIN_BIND=127.0.0.1
+    fi
+    cd "$DATA/brain"
+    nohup "$PY" -m notecad_brain.serve --port "$BRAIN_PORT" --logs "$DATA/brain/logs" "${extra[@]}" \
+      >"$DATA/brain/serve.out" 2>&1 &
+    echo $! >"$RUN/brain.pid"
+  )
+  wait_up "http://127.0.0.1:$COMPANION_PORT/health" companion
+  wait_up "http://127.0.0.1:$BRAIN_PORT/health" brain
+  [ $showcase = 1 ] && cmd_showcase
+  say "the app: $URL"
+  [ $open = 1 ] && open_app
+  return 0
+}
+
+cmd_stop() {
+  local any=0
+  for s in brain companion; do
+    if alive "$s"; then
+      kill "$(cat "$RUN/$s.pid")" 2>/dev/null || true
+      for _ in $(seq 1 20); do alive "$s" || break; sleep 0.25; done
+      alive "$s" && kill -9 "$(cat "$RUN/$s.pid")" 2>/dev/null || true
+      any=1
+      [ "${1:-}" = quiet ] || ok "$s stopped"
+    fi
+    rm -f "$RUN/$s.pid"
+  done
+  [ "${1:-}" = quiet ] || [ $any = 1 ] || say "IBMM was not running"
+}
+
+cmd_status() {
+  printf '  %-10s %-7s %-6s %s\n' Part Port State Detail
+  for s in companion:"$COMPANION_PORT" brain:"$BRAIN_PORT"; do
+    local n="${s%%:*}" p="${s##*:}"
+    if get "http://127.0.0.1:$p/health" >/dev/null; then printf '  %-10s :%-6s \033[32m%-6s\033[0m %s\n' "$n" "$p" OK "pid $(cat "$RUN/$n.pid" 2>/dev/null || echo '?')"
+    else printf '  %-10s :%-6s \033[31m%-6s\033[0m %s\n' "$n" "$p" DOWN "ibmm start"; fi
+  done
+  if has_ollama_models; then printf '  %-10s %-7s \033[32m%-6s\033[0m %s\n' Ollama :11434 OK "Gemma 4 E2B + EmbeddingGemma"
+  elif get "$OLLAMA/api/version" >/dev/null; then printf '  %-10s %-7s \033[33m%-6s\033[0m %s\n' Ollama :11434 WARN "running, models missing: ibmm setup-models"
+  else printf '  %-10s %-7s \033[33m%-6s\033[0m %s\n' Ollama :11434 OFF "basic mode (rules); optional: README_SETUP.md section 5"; fi
+  if [ -x "$PY" ] && has_whisper; then printf '  %-10s %-7s \033[32m%-6s\033[0m %s\n' Voice - OK "Whisper installed"
+  else printf '  %-10s %-7s \033[33m%-6s\033[0m %s\n' Voice - OFF "typed notes only; optional: sudo ibmm setup-voice"; fi
+  printf '  %-10s %s\n' Data "$DATA"
+}
+
+cmd_showcase() {
+  need_venv
+  get "http://127.0.0.1:$BRAIN_PORT/health" >/dev/null || die "start IBMM first: ibmm start"
+  say "loading the demo farms (showcase with its three notes, roles-showcase)"
+  ( cd "$APP/services/brain"
+    NC_BRAIN_URL="http://127.0.0.1:$BRAIN_PORT" "$PY" tools/seed_farm_showcase.py --reset-clean --auto >/dev/null
+    NC_BRAIN_URL="http://127.0.0.1:$BRAIN_PORT" "$PY" tools/seed_farm_showcase.py --check
+    NC_BRAIN_URL="http://127.0.0.1:$BRAIN_PORT" "$PY" tools/seed_farm_showcase.py --reset-clean --id roles-showcase >/dev/null )
+  ok "demo farms ready: $URL?ws=showcase&view=map"
+}
+
+cmd_logs() {
+  local s="${1:-brain}"
+  case "$s" in
+    brain) tail -n 80 "$DATA/brain/serve.out" 2>/dev/null; ls "$DATA/brain/logs" 2>/dev/null | sed 's/^/  log: /' ;;
+    companion) tail -n 80 "$DATA/companion/serve.out" 2>/dev/null ;;
+    *) die "ibmm logs brain|companion" ;;
+  esac
+}
+
+cmd_setup_voice() {
+  [ "$(id -u)" = 0 ] || die "run it with sudo: sudo ibmm setup-voice [--gpu]"
+  need_venv
+  local pkgs=("faster-whisper>=1.2" "av>=14,<16")
+  [ "${1:-}" = "--gpu" ] && pkgs+=("nvidia-cublas-cu12" "nvidia-cudnn-cu12>=9,<10")
+  say "installing Whisper (${pkgs[*]}) from PyPI into $VENV - needs internet, a few minutes"
+  "$PY" -m pip install --disable-pip-version-check -q "${pkgs[@]}"
+  ok "voice notes are on after the next start (ibmm stop; ibmm start). The speech model (about 1.6 GB) downloads"
+  say "into each user's $HOME/.local/share/ibmm-notecad/models/whisper on the first voice note."
+}
+
+cmd_setup_models() {
+  command -v ollama >/dev/null || die "Ollama is not installed. See README_SETUP.md, section 5 (ollama.com/download/linux)."
+  get "$OLLAMA/api/version" >/dev/null || die "Ollama is installed but not running: sudo systemctl start ollama"
+  mkdir -p "$MODELS"
+  local base="https://huggingface.co"
+  local -a files=("unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_K_M.gguf"
+                  "ggml-org/embeddinggemma-300M-GGUF/resolve/main/embeddinggemma-300M-Q8_0.gguf")
+  for f in "${files[@]}"; do
+    local name="${f##*/}"
+    if [ -s "$MODELS/$name" ]; then ok "$name already downloaded"; continue; fi
+    say "downloading $name (Gemma 4 E2B is about 3.1 GB)"
+    curl -fL --retry 3 -C - -o "$MODELS/$name.part" "$base/$f" && mv "$MODELS/$name.part" "$MODELS/$name"
+  done
+  printf 'FROM %s\nPARAMETER num_ctx 4096\nPARAMETER temperature 0.6\n' "$MODELS/gemma-4-E2B-it-Q4_K_M.gguf" > "$MODELS/gemma.Modelfile"
+  printf 'FROM %s\n' "$MODELS/embeddinggemma-300M-Q8_0.gguf" > "$MODELS/embed.Modelfile"
+  ollama create notecad-gemma4-e2b -f "$MODELS/gemma.Modelfile"
+  ollama create notecad-embeddinggemma -f "$MODELS/embed.Modelfile"
+  ok "local AI ready: restart IBMM (ibmm stop; ibmm start) to use it"
+}
+
+case "${1:-help}" in
+  start) shift; cmd_start "$@" ;;
+  stop) cmd_stop ;;
+  restart) shift; cmd_stop quiet; cmd_start "$@" ;;
+  status) cmd_status ;;
+  open) open_app ;;
+  logs) shift; cmd_logs "$@" ;;
+  showcase) cmd_showcase ;;
+  setup-voice) shift; cmd_setup_voice "$@" ;;
+  setup-models) cmd_setup_models ;;
+  version) cat "$APP/VERSION" ;;
+  help|-h|--help) sed -n '5,13p' "$0" | sed 's/^# \{0,1\}//' ;;
+  *) die "unknown command $1 (ibmm help)" ;;
+esac
