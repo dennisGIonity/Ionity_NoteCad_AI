@@ -112,7 +112,7 @@ jobs:
           print("note:", r["state"], "| HTTPS app: 200")
           PY
           ./install.sh --keyless --no-systemd > ../upgrade.txt; grep -q "workspace kept" ../upgrade.txt
-          ls /var/lib/ibmm/archive | grep -q pre-upgrade
+          compgen -G "/var/lib/ibmm/archive/pre-upgrade-*" > /dev/null
           /opt/ibmm/uninstall.sh --purge --yes
           [ ! -e /opt/ibmm ] && [ ! -e /var/lib/ibmm ]
           echo "::notice title=Pi keyless ${{ matrix.debian }} arm64::installed, note filed, HTTPS served, upgraded with backup, removed"

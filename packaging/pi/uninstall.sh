@@ -36,7 +36,7 @@ for port in 8788 8787 11434; do
   for _ in $(seq 1 50); do (exec 3<>"/dev/tcp/127.0.0.1/$port") 2>/dev/null || break; sleep 0.2; done
 done
 rm -rf /opt/ibmm
-if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "9788/tcp"; then ufw delete allow 9788/tcp >/dev/null || true; fi
+if command -v ufw >/dev/null && [[ "$(ufw status 2>/dev/null)" == *"9788/tcp"* ]]; then ufw delete allow 9788/tcp >/dev/null || true; fi
 echo "  IBMM services and program removed."
 
 if [ "$PURGE" = 1 ]; then

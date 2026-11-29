@@ -240,7 +240,7 @@ wait_url http://127.0.0.1:8788/health brain 120 || die "the brain did not start:
 
 # ------------------------------------------------------------------ 7. firewall, first workspace
 step "[7/8] Network and first workspace"
-if command -v ufw >/dev/null && ufw status 2>/dev/null | grep -q "Status: active"; then
+if command -v ufw >/dev/null && [[ "$(ufw status 2>/dev/null)" == *"Status: active"* ]]; then
   ufw allow 9788/tcp comment "IBMM brain (HTTPS)" >/dev/null && info "ufw: 9788/tcp allowed"
 fi
 "$PREFIX/venv/bin/python" - "$ORG" "$OWNER" "$ABOUT" <<'PY'

@@ -101,8 +101,9 @@ if [ "$OLLAMA" = 1 ]; then
   fi
   # a Pi has no NVIDIA or AMD GPU: the CUDA / ROCm / Jetson libraries (about 2.3 GB) stay out; Ollama runs on the CPU
   rm -rf "$work"/ollama/lib/ollama/cuda_* "$work"/ollama/lib/ollama/rocm* "$work"/ollama/lib/ollama/*jetpack*
+  # check the unpacked file (a "tar -t | grep -q" pipe dies of SIGPIPE under pipefail once grep has its match)
+  [ -x "$work/ollama/bin/ollama" ] || { echo "no bin/ollama in the Ollama archive" >&2; exit 1; }
   tar -czf "$pkg/ollama/ollama-linux.tgz" -C "$work/ollama" .   # .tgz: the Pi needs no zstd
-  tar -tzf "$pkg/ollama/ollama-linux.tgz" | grep -qE '(^|/)bin/ollama$' || { echo "no bin/ollama in the Ollama archive" >&2; exit 1; }
 fi
 
 say "installer, config, systemd, docs"
