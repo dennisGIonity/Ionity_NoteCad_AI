@@ -11,7 +11,9 @@ level that may still see it (all 3, manager 2, owner 1); a member sees a node wh
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
+from typing import Any
 
 from .common import STATUS_RANK
 
@@ -245,6 +247,47 @@ class View:
             return True
         return self.p.level == MANAGER and self.rows(row.get("node_id")) and self.in_scope(row.get("node_id"))
 
+    def event(self, row: dict) -> dict:
+        """A capture_events row as this viewer may read it. Seeing a capture is not seeing every node its routing
+        looked at: the candidates and the router's answer name nodes by id and path, restricted ones included when an
+        owner spoke. Kept: candidates on nodes the viewer sees; actions whose every node is one they see (or one the
+        action itself creates); options on such nodes. The router's prose around the actions is dropped (a model may
+        name a restricted node in it). JSON text stays JSON text."""
+        if self.all:
+            return row
+        out = dict(row)
+        if row.get("candidates") is not None:
+            cands = _parsed(row["candidates"])
+            kept = [c for c in cands if isinstance(c, dict) and self.node(c.get("node_id"))] \
+                if isinstance(cands, list) else []
+            out["candidates"] = _same(row["candidates"], kept)
+        if row.get("routed") is not None:
+            routed = _parsed(row["routed"])
+            kept_r: dict = {}
+            if isinstance(routed, dict):
+                kept_r = {k: routed[k] for k in ("capture_id", "event_index", "admin") if k in routed}
+                acts = [self._action(a) for a in routed.get("actions") or [] if isinstance(a, dict)]
+                if "actions" in routed:
+                    kept_r["actions"] = [a for a in acts if a is not None]
+            out["routed"] = _same(row["routed"], kept_r)
+        return out
+
+    def _hidden(self, nid) -> bool:
+        """A node that exists here and the viewer may not see (an id the action itself makes up is not one)."""
+        return isinstance(nid, str) and nid in self.known and not self.node(nid)
+
+    def _action(self, a: dict) -> dict | None:
+        if any(self._hidden(a.get(k)) for k in ("node_id", "parent_id", "src_id", "dst_id")):
+            return None
+        if "options" not in a:
+            return a
+        given = a.get("options") or []
+        opts = [o for o in given if isinstance(o, dict) and not self._hidden(o.get("node_id"))]
+        out = {**a, "options": opts}
+        if len(opts) != len(given):
+            out.pop("question", None)  # the brain words the question from the options' paths
+        return out
+
     def member(self, m: dict) -> dict:
         """Everyone sees who is in the business; contact details and logins only managers and owners."""
         if self.p.level <= MANAGER:
@@ -252,8 +295,22 @@ class View:
         return {**m, "contact": None, "user_id": None}
 
 
+def _parsed(v: Any) -> Any:
+    """A JSON column as Python: SQLite gives text, Postgres may give it parsed already. Unreadable: None."""
+    if isinstance(v, (str, bytes, bytearray)):
+        try:
+            return json.loads(v)
+        except ValueError:
+            return None
+    return v
+
+
+def _same(original: Any, value: Any) -> Any:
+    """The value back in the form the column came in (text stays text)."""
+    return json.dumps(value, ensure_ascii=False) if isinstance(original, (str, bytes, bytearray)) else value
+
+
 def _ids(v) -> list[str]:
-    import json
     if not v:
         return []
     if isinstance(v, list):
@@ -485,6 +542,13 @@ set search_path from current as $$
   select exists (select 1 from captures c where c.id = cap and (c.member_id = nc_member(c.workspace_id)
     or (nc_level(c.workspace_id) <= c.eff_level
         and (nc_level(c.workspace_id) <= 2 or not exists (select 1 from nc_scope_paths(c.workspace_id)))))) $$""",
+    # 0010: a capture's routing (capture_events: every candidate's path and the router's answer, restricted nodes
+    # included when an owner spoke) for owners and its author only; a row policy cannot redact inside the JSON, and the
+    # brain's own reads hand everyone else a redacted copy (View.event)
+    """create or replace function nc_reads_capture_events(cap text) returns boolean language sql stable security definer
+set search_path from current as $$
+  select exists (select 1 from captures c where c.id = cap
+    and (nc_level(c.workspace_id) = 1 or c.member_id = nc_member(c.workspace_id))) $$""",
 ]
 VIEWS_PG = [
     # everyone in a workspace sees who is in it; contact details only for managers and owners
@@ -539,7 +603,7 @@ RLS_TABLES: dict[str, Table] = {
                    {"insert": "link_nodes", "update": "link_nodes", "delete": "link_nodes"},
                    node="src_id", sees="nc_sees_rows(src_id) and nc_sees_rows(dst_id)"),
     "captures": Table("nc_sees_capture(id)", {"insert": "capture"}, own="member_id"),
-    "capture_events": Table("nc_sees_capture(capture_id)"),
+    "capture_events": Table("nc_reads_capture_events(capture_id)"),
     "notes": Table("nc_sees_rows(node_id)", {"insert": "append_note", "update": "edit_entry",
                                              "delete": "delete_entry"}, node="node_id", own="member_id"),
     "tasks": Table("nc_sees_rows(node_id)", {"insert": "create_task", "update": "assign_task",

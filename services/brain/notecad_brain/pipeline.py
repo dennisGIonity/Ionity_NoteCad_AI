@@ -1303,7 +1303,9 @@ class Brain:
         node_ids = [n["id"] for n in t["nodes"] if view.rows(n["id"])]
         cap_ids = [c["id"] for c in t["captures"]]
         t["node_aliases"] = [r for i in node_ids for r in self.db.query("select * from node_aliases where node_id=?", (i,))]
-        t["capture_events"] = [r for i in cap_ids for r in self.db.query("select * from capture_events where capture_id=?", (i,))]
+        # a capture they may read can still have looked at nodes they may not: its candidates and routing are redacted
+        t["capture_events"] = [view.event(r) for i in cap_ids
+                               for r in self.db.query("select * from capture_events where capture_id=?", (i,))]
         return out
 
     def delete_workspace(self, ws: str) -> dict:

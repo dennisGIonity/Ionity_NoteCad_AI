@@ -312,6 +312,84 @@ def test_api_answers_as_the_device_member(roles):
     assert r.status_code == 410 and r.json()["detail"]["wipe"] is True
 
 
+def _open_capture_with_restricted_candidates(b, ids) -> str:
+    """An owner's note filed on the (open) pump whose routing looked at Financials, Bank Loan and Payroll on the way:
+    the capture is open to everyone, its candidates and the router's answer are not (CI run for 3f02e26)."""
+    g, ws = b.graph, ids["ws"]
+    owner = as_(b, ids, "owner")
+    r = b.register_capture(ws, text="The pump oil is low again", enqueue=False, principal=owner)
+    cid = r["capture_id"]
+    b.applier.apply(ws, cid, 0, [{"type": "append_note", "node_id": ids["pump"], "text": "The pump oil is low again",
+                                  "confidence": 1, "evidence": "x"}], "user:test", principal=owner)
+    g.capture_level(cid)
+    b.db.update("captures", {"id": cid}, {"state": "applied"})
+    cands = [{"node_id": n, "path": g.path_titles(n), "score": 0.5, "via": "embedding"}
+             for n in (ids["pump"], ids["loan"], ids["financials"], ids["payroll"])]
+    routed = {"capture_id": cid, "event_index": 0, "summary": "not the Absa loan under Financials",
+              "actions": [{"type": "append_note", "node_id": ids["pump"], "text": "The pump oil is low again"},
+                          {"type": "append_note", "node_id": ids["loan"], "text": "Bank Loan maybe"},
+                          {"type": "create_node", "temp_id": "n_new", "parent_id": ids["financials"], "title": "x"},
+                          {"type": "ask_owner", "question": "Pump or Financials?",
+                           "options": [{"label": g.path_titles(ids["pump"]), "node_id": ids["pump"]},
+                                       {"label": g.path_titles(ids["loan"]), "node_id": ids["loan"]}]}]}
+    b.db.insert("capture_events", {"capture_id": cid, "idx": 0, "text": "The pump oil is low again",
+                                   "candidates": cands, "routed": routed, "router": "fixed", "confidence": 1.0,
+                                   "state": "applied"})
+    return cid
+
+
+def test_capture_events_never_name_a_restricted_node(roles):
+    """ADR 0014 / POPIA: a capture an employee may read still never shows them the restricted candidates or routed
+    actions inside it: not in the export, not on their device (snapshot or pull)."""
+    b, ids = roles
+    ws = ids["ws"]
+    thandi = as_(b, ids, "thandi")
+    cur = b.devices.snapshot(thandi)["cursor"]
+    cid = _open_capture_with_restricted_candidates(b, ids)
+
+    exp = b.export_workspace(ws, b.view(ws, thandi))
+    events = [e for e in exp["tables"]["capture_events"] if e["capture_id"] == cid]
+    assert len(events) == 1 and not leaks(exp)
+    ev = events[0]
+    cands = json.loads(ev["candidates"])
+    assert [c["node_id"] for c in cands] == [ids["pump"]]  # what they may see is kept
+    routed = json.loads(ev["routed"])
+    assert [a["type"] for a in routed["actions"]] == ["append_note", "ask_owner"]
+    assert routed["actions"][0]["node_id"] == ids["pump"]
+    ask = routed["actions"][1]  # the option they see stays; the question worded from both does not
+    assert [o["node_id"] for o in ask["options"]] == [ids["pump"]] and "question" not in ask
+    assert "summary" not in routed
+
+    snap = b.devices.snapshot(thandi)
+    assert any(e["capture_id"] == cid for e in snap["tables"]["capture_events"]) and not leaks(snap)
+    pulled = b.devices.pull(thandi, cur)
+    assert pulled["reset"] is False and not leaks(pulled)
+    assert any(c["tbl"] == "capture_events" for c in pulled["changes"])
+
+    # a manager keeps Payroll (they see it), never the owners' Financials
+    marie_exp = b.export_workspace(ws, b.view(ws, load_principal(b.db, ws, ids["marie"])))
+    mev = next(e for e in marie_exp["tables"]["capture_events"] if e["capture_id"] == cid)
+    assert "Payroll" in mev["candidates"] and not ({"Financials", "Bank Loan", "Absa"} & set(leaks(mev)))
+    # the owner loses nothing
+    own = next(e for e in b.export_workspace(ws, b.view(ws, as_(b, ids, "owner")))["tables"]["capture_events"]
+               if e["capture_id"] == cid)
+    assert len(json.loads(own["candidates"])) == 4 and len(json.loads(own["routed"])["actions"]) == 4
+
+
+def test_the_employee_export_api_never_names_a_restricted_candidate(roles):
+    b, ids = roles
+    _device(b, ids, "thandi", "nct_thandi")
+    _open_capture_with_restricted_candidates(b, ids)
+    c = TestClient(create_app(b))
+    h = {"Authorization": "Bearer nct_thandi"}
+    for path in ("export", "digest", "keyterms", "tree", "mindmap"):
+        r = c.get(f"/v1/workspaces/{ids['ws']}/{path}", headers=h)
+        assert r.status_code == 200 and not leaks(r.json()), path
+    r = c.get(f"/v1/nodes/{ids['pump']}/history", headers=h)
+    assert r.status_code == 200 and not leaks(r.json())
+    assert not leaks(c.get("/v1/device/snapshot", headers=h).json())
+
+
 def test_the_companion_reads_as_the_member(roles):
     b, ids = roles
     c = TestClient(create_app(b))  # this PC (no token): the owner, who may look as anyone
@@ -359,3 +437,14 @@ def test_concurrent_edits_go_to_the_higher_rank():
     assert desk.db.one("select title from tasks where id=?", (tid,))["title"] == "Grease both bearings"
     assert edge.db.one("select title from tasks where id=?", (tid,))["title"] == "Grease both bearings"
     assert desk.db.one("select count(*) as c from sync_conflicts")["c"] >= 1  # Thandi's version is kept
+
+
+def test_cloud_capture_routing_is_for_owners_and_authors_only():
+    """Supabase 0010: row-level security cannot redact inside the JSON, so capture_events is read by owners and the
+    capture's author only (everyone else gets View.event's copy from a brain)."""
+    from notecad_brain.permissions import rls_statements
+    sql = rls_statements()
+    read = next(s for s in sql if s.startswith("create policy capture_events_read"))
+    assert "nc_reads_capture_events(capture_id)" in read and "nc_sees_capture" not in read
+    helper = next(s for s in sql if "function nc_reads_capture_events" in s)
+    assert "nc_level(c.workspace_id) = 1" in helper and "c.member_id = nc_member(c.workspace_id)" in helper

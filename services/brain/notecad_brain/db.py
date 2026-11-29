@@ -192,6 +192,9 @@ MIGRATIONS: list[tuple[int, str, list[str]]] = [
         "alter table workspaces add column if not exists privacy text",
         "alter table members add column if not exists privacy_ack_at text",
     ]),
+    # ADR 0014 / POPIA: a capture's candidates and routing name restricted nodes; in the cloud only owners and the
+    # capture's author read capture_events (row-level security only: no schema change, Supabase 0010)
+    (10, "capture routing for owners and authors only", []),
 ]
 
 _ADD_COLUMN = re.compile(r"alter table (\w+) add column if not exists (\w+) (.+)", re.S)

@@ -105,7 +105,7 @@ class DeviceSync:
             return row if view.capture(row) else None
         if tbl == "capture_events":
             cap = self.db.one("select member_id, eff_level from captures where id=?", (row["capture_id"],))
-            return row if cap and view.capture(cap) else None
+            return view.event(row) if cap and view.capture(cap) else None  # candidates and routing redacted
         if tbl == "profile_facts":
             return row if view.fact(row.get("visibility")) else None
         if tbl == "inbox":
