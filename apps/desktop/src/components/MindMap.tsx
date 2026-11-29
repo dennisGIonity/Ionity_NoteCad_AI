@@ -45,7 +45,7 @@ function FoldControls() {
   return (
     // biome-ignore lint/a11y/useSemanticElements: a toolbar group, not a form fieldset
     <div className="flex items-center gap-0.5 rounded-lg bg-white/5 p-0.5" role="group" aria-label="Fold the map">
-      <button type="button" className={cls(btn, 'w-auto px-2 text-xs')} onClick={() => go(F.mainAreas())} aria-label="Main areas" title="Main areas: the farm and its top-level categories">
+      <button type="button" className={cls(btn, 'w-auto px-2 text-xs')} onClick={() => go(F.mainAreas())} aria-label="Main areas" title="Main areas: your organisation and its top-level categories">
         <LayoutGrid className="mr-1 size-3.5" />Main areas
       </button>
       <button type="button" className={btn} onClick={() => go(F.collapseLevel(tree.idx, fold))} disabled={lvl === 0} aria-label="Collapse one level" title="Collapse one level"><Minus className="size-4" /></button>

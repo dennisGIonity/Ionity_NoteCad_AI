@@ -13,7 +13,7 @@
 #   ... -Rebuild            rebuild the UI (apps\desktop\dist) before starting
 #   ... -NoOpen             do not open a browser
 #   ... -Status             only show the health table
-#   ... -Lan                phones on the farm network can reach the brain (token from the vault; "Pair a phone" in the app)
+#   ... -Lan                phones on the local network can reach the brain (token from the vault; "Pair a phone" in the app)
 #   ... -EdgeNode           also run an Edge AI Node (sync hub, :8789, data\edge-node) and sync the brain with it
 #   ... -Stop               stop the companion, brain, edge node and UI (Ollama keeps running unless this script started it)
 param(

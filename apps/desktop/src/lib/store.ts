@@ -165,7 +165,7 @@ export const useApp = create<AppState>((set, get) => ({
       set({ workspaces })
       const ws = get().ws && workspaces.some((w) => w.id === get().ws) ? get().ws : workspaces[0]?.id
       if (ws) await get().switchWorkspace(ws)
-      else set({ mapError: 'No workspace yet: create one in the brain (POST /v1/workspaces) or run tools/seed_demo_farm.py' })
+      else set({ mapError: 'No workspace yet: create one in the brain (POST /v1/workspaces) or run services/brain/tools/seed_farm_showcase.py for the example' })
     } catch (e) {
       set({ mapError: (e as Error).message, live: 'off' })
       setTimeout(() => get().init(), 4000)  // the brain may still be starting

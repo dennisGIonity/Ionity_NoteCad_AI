@@ -67,9 +67,9 @@
 	<key>UIViewControllerBasedStatusBarAppearance</key>
 	<true/>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>IBMM records your voice notes so the brain can file them on the farm map.</string>
+	<string>IBMM records your voice notes so the brain can file them on your mind map.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>IBMM sends your notes to the IBMM brain on the farm network.</string>
+	<string>IBMM sends your notes to the IBMM brain on your network.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

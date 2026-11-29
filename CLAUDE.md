@@ -63,7 +63,7 @@ Sync (ADR 0012): triggers write every change to `sync_changes`; last writer wins
 is set once a peer has the row. Target in the vault: `NC_BRAIN_SYNC_TARGET=http://<edge-node>:8789` or
 `postgresql://...` (Supabase), `NC_BRAIN_SYNC_TOKEN` for a remote node. Off this PC every request needs
 `NC_BRAIN_API_TOKEN`; this PC (loopback) does not. Diagram: `docs\notecad_data_flow.html`
-(artifact "IBMM Capture Flow"). Decisions: `docs\adr\0007`-`0014`. Phase 6: `docs\plans\PHASE6.md`,
+(artifact "IBMM Capture Flow"). Decisions: `docs\adr\0007`-`0015`. Phase 6: `docs\plans\PHASE6.md`,
 numbers in `docs\perf\`, build history in `docs\BUILD_STATUS.md`.
 
 Roles (ADR 0014): owner 1, manager 2, employee 3 (system 0); `notecad_brain\permissions.py` holds the matrix and the
@@ -176,6 +176,17 @@ installation, the proof of concept and scope, the user guide with the test scrip
 in by the script). Testers install with `tools\setup_ibmm.ps1 -Root <folder> [-CpuOnly] [-SkipModels]` and send logs
 with `tools\collect_logs.ps1 -Root <folder>` (logs and PC details only: never the database, recordings or the vault).
 When a feature, switch or start step changes, update `docs/beta/` in the same commit.
+
+## Raspberry Pi offline server (ADR 0015)
+
+`tools/make_pi_package.sh <out> [--arch aarch64|x86_64] [--no-models] [--no-ollama]` builds `IBMM_Pi_<date>_<commit>_<arch>`
+in two parts: `_core.tar.gz` (standalone Python 3.13, cp313 wheels, the app with the built UI, Ollama, `packaging/pi`) and
+`_models.tar` (the WABAKIPI GGUFs + faster-whisper-small). GitHub Actions builds it (`pi-package.yml`: Run workflow, a `pi-v*` tag,
+or a PR touching `packaging/pi`) and installs it on arm64 runners in Debian 12/13. On the Pi: unpack both, then
+`sudo ./install.sh --org-name "..."` (`--keyless` without models, `--about "what we do"` drafts the branches, `--demo` adds the
+showcase, `--no-systemd` for containers). Services: `ibmm.target` (ollama :11434, companion :8787, brain :8788 + HTTPS :9788),
+program `/opt/ibmm`, data `/var/lib/ibmm` (upgrades back it up to `archive/pre-upgrade-<time>/` first), settings
+`/etc/ibmm/ibmm.env`. Guide: `docs/pi/INSTALL.md`. IBMM is for any organisation: keep user-visible text generic, not "farm".
 
 ## Rules for work in this folder
 

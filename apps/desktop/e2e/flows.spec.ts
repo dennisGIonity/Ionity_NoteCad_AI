@@ -148,7 +148,7 @@ test('Sync now with the Edge AI Node leaves nothing unsynced on either side', as
   }
 })
 
-test('workspace export is the whole farm as JSON', async ({ page }) => {
+test('workspace export is the whole workspace as JSON', async ({ page }) => {
   const r = await page.request.get(`${BRAIN}/api/v1/workspaces/showcase/export`)
   expect(r.status()).toBe(200)
   const j = await r.json()

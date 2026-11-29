@@ -9,6 +9,30 @@
 
 Newest phase first. Each phase: what was built, what was verified on WABAKIPI, what is still open.
 
+## Raspberry Pi 5 offline server package; generic wording (29 November 2026)
+
+Status: **built and tested in Debian containers (x86_64) and, through CI, on arm64 runners; awaiting a real Pi 5**.
+Decision record: ADR 0015. Guide: `docs/pi/INSTALL.md`.
+
+**Built:** `tools/make_pi_package.sh` (core + models parts, checksums, key scan), `packaging/pi` (install.sh, uninstall.sh,
+systemd `ibmm.target`, env files), `.github/workflows/pi-package.yml` (build, then install on ubuntu-24.04-arm in Debian 12 and
+13: keyless, and with the models through Gemma). User-visible "farm" wording replaced by "organisation" / "workspace" /
+"your network" in the desktop and phone apps and the brain's LAN help; Whisper keyterm prompt "Notes about {terms}"
+(re-measure WER on WABAKIPI).
+
+**Verified (cloud):** the keyless x86_64 package in `debian:bookworm` and `debian:trixie`: install, health table, a typed
+note, HTTPS :9788 trusted through the brain's own certificate, re-install = upgrade with a backup, uninstall `--purge`; Whisper
+small loads offline from its folder and transcribes on the CPU; every aarch64 cp313 wheel resolves (47 wheels, 97 MB); systemd
+units pass `systemd-analyze verify`; shellcheck clean. Brain 196 passed / 1 skipped, companion 48, desktop Vitest 40, phone 10,
+builds and Biome clean. Playwright 25/26: `roles.spec.ts` fails, as on `main` (see below).
+
+**Open**
+- A real Pi 5: install time, Gemma tok/s, Whisper small real-time factor, memory, SD vs SSD.
+- The full package with Ollama and the models is built by CI only (GitHub release downloads are blocked from the
+  cloud session): run `pi-package` from the Actions tab after merge.
+- Already red on `main`: an employee's workspace export carries restricted node names (e.g. "Financials") inside
+  `capture_events.candidates` (`roles.spec.ts`). Raised as its own fix; the fold perf test is also flaky on CI runners.
+
 ## Beta 1 handover and branch tidy-up (27 November 2026)
 
 Status: **built and tested from the repo; WABAKIPI not needed for the handover.**

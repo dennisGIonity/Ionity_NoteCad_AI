@@ -128,7 +128,7 @@ function ContextPicker() {
     <>
       <button type="button" onClick={() => setOpen(true)} className="mx-auto flex max-w-full items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200">
         <CircleDot className="size-4 shrink-0 text-sky-300" />
-        <span className="truncate">{context ? `On ${context.title}` : 'On the whole farm'}</span>
+        <span className="truncate">{context ? `On ${context.title}` : 'On the whole organisation'}</span>
         <ChevronDown className="size-4 shrink-0 text-slate-400" />
       </button>
       {open && (
@@ -142,7 +142,7 @@ function ContextPicker() {
           <ul className="safe flex-1 space-y-1 overflow-y-auto pb-8" role={q ? undefined : 'tree'} aria-label="Branches">
             <li>
               <button type="button" onClick={() => { setContext(null); setQ(''); setOpen(false) }} className="w-full rounded-xl px-3 py-3 text-left text-slate-200 hover:bg-white/5">
-                Whole farm <span className="text-xs text-slate-500">· the brain decides where</span>
+                Whole organisation <span className="text-xs text-slate-500">· the brain decides where</span>
               </button>
             </li>
             {rows.map(({ n, depth }) => {

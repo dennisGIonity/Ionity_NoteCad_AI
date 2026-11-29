@@ -152,7 +152,7 @@ export const usePhone = create<PhoneState>((set, get) => ({
   recStartedAt: 0,
   level: 0,
   error: needsRepair(loadPairing()) && isNative
-    ? 'The farm network now uses a secure connection: pair this phone again (Pair a phone on the PC).' : null,
+    ? 'Your network now uses a secure connection: pair this phone again (Pair a phone on the PC).' : null,
 
   async init() {
     if (started) return
@@ -220,7 +220,7 @@ export const usePhone = create<PhoneState>((set, get) => ({
       if (!r.ok) throw new Error((await r.json().catch(() => ({}))).detail ?? `${r.status}`)
       set({ joinPreview: (await r.json()) as JoinPreview })
     } catch (e) {
-      set({ error: (e as Error).name === 'TypeError' ? `No answer from ${j.url}: is the phone on the farm's network?` : (e as Error).message })
+      set({ error: (e as Error).name === 'TypeError' ? `No answer from ${j.url}: is the phone on the same network?` : (e as Error).message })
     }
   },
 
@@ -570,7 +570,7 @@ function openLive(p: Pairing, get: () => PhoneState, set: (s: Partial<PhoneState
     lastEvent = Math.max(lastEvent, e.id)
     const id = e.capture_id as string | undefined
     if (type.startsWith('inbox.')) void loadPeople(p, set)
-    if (type === 'sync.refused') set({ error: `Not taken by the farm: ${e.reason ?? 'not allowed'}` })
+    if (type === 'sync.refused') set({ error: `Not taken by the brain: ${e.reason ?? 'not allowed'}` })
     if (!id || !(await outbox.get(id))) {
       if (type === 'action.applied' || type === 'sync.applied') void get().refresh()
       return

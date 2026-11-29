@@ -102,7 +102,7 @@ export function PeoplePanel({ onClose }: { onClose: () => void }) {
                 </select>
               )}
               <select aria-label="Branch" value={scope} onChange={(e) => setScope(e.target.value)} className={cls(field, 'min-w-0 flex-1')}>
-                <option value="">{owner ? 'The whole farm' : 'Choose a branch you manage'}</option>
+                <option value="">{owner ? 'The whole organisation' : 'Choose a branch you manage'}</option>
                 {areas.map((n) => <option key={n.id} value={n.id}>{n.path ?? n.title}</option>)}
               </select>
             </div>
