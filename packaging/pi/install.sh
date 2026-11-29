@@ -254,7 +254,7 @@ if "$PREFIX/venv/bin/python" - "$KEYLESS" "$DATA" <<'PY'
 import json, socket, subprocess, sys, urllib.request
 keyless, data = sys.argv[1] == "1", sys.argv[2]
 tty = sys.stdout.isatty()
-col = {"OK": "\033[32m[ OK ]", "WARN": "\033[33m[WARN]", "FAIL": "\033[31m[FAIL]", "OFF": "\033[2m[ -- ]"}
+tags = {"OK": ("[ OK ]", "32"), "WARN": ("[WARN]", "33"), "FAIL": ("[FAIL]", "31"), "OFF": ("[ -- ]", "2")}
 def get(url):
     try:
         with urllib.request.urlopen(url, timeout=5) as r:
@@ -265,8 +265,8 @@ rows = []
 if keyless:
     rows.append(("Models", ":11434", "OFF", "keyless install: rules router, typed notes"))
 else:
-    tags = get("http://127.0.0.1:11434/api/tags") or {"models": []}
-    have = [m["name"].removesuffix(":latest") for m in tags["models"]]
+    listed = get("http://127.0.0.1:11434/api/tags") or {"models": []}
+    have = [m["name"].removesuffix(":latest") for m in listed["models"]]
     miss = [m for m in ("notecad-gemma4-e2b", "notecad-embeddinggemma") if m not in have]
     rows.append(("Ollama", ":11434", "FAIL" if miss else "OK", f"missing {', '.join(miss)}" if miss else "Gemma 4 E2B + EmbeddingGemma"))
 c = get("http://127.0.0.1:8787/health")
@@ -289,7 +289,8 @@ except Exception:
     ip = socket.gethostname()
 rows.append(("Network", ":9788", "OK" if fp else "WARN", f"https://{ip}:9788/app/" if fp else "no certificate yet"))
 for name, port, state, detail in rows:
-    tag = col[state] + "\033[0m" if tty else "[" + col[state].split("[", 1)[1]
+    text, code = tags[state]
+    tag = f"\033[{code}m{text}\033[0m" if tty else text
     print(f"  {tag} {name:<11}{port:<8}{detail}")
 if fp:
     print(f"\n  Certificate SHA-256 (phones pin it): {fp}")

@@ -1,0 +1,160 @@
+# Ionity Business Mind Map (IBMM) | Ionity Global (Pty) Ltd | AEDI
+# Author: Dennis Grobler (Wabakipi) <dennis.g@ionity.digital>
+# Policy 986 AED | License AED 900 | (c) 2026 Ionity Global (Pty) Ltd - All rights reserved
+#
+# The offline Raspberry Pi server package (tools/make_pi_package.sh, packaging/pi): built here because the runner
+# reaches PyPI, Hugging Face and GitHub releases (Ollama); installed and exercised on real arm64 runners in Debian 12
+# and 13 containers. Run it from the Actions tab (Run workflow) or by pushing a tag pi-v*. The two parts are the
+# run's artifacts: ibmm-pi-core and ibmm-pi-models (download both, copy to the Pi, see docs/pi/INSTALL.md).
+name: pi-package
+
+on:
+  workflow_dispatch:
+    inputs:
+      models:
+        description: "Include the models part (about 4 GB) and the full test with Gemma"
+        type: boolean
+        default: true
+  push:
+    tags: ["pi-v*"]
+  pull_request:
+    paths: ["packaging/pi/**", "tools/make_pi_package.sh", "docs/pi/**", ".github/workflows/pi-package.yml"]
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: pi-package-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the Pi package (arm64)
+    runs-on: ubuntu-latest
+    outputs:
+      name: ${{ steps.build.outputs.name }}
+      models: ${{ steps.build.outputs.models }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: apps/desktop/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: astral-sh/setup-uv@v7
+      - name: shellcheck
+        run: |
+          pip install -q shellcheck-py
+          shellcheck -S warning packaging/pi/install.sh packaging/pi/uninstall.sh tools/make_pi_package.sh \
+            services/brain/tools/keyless_stack.sh
+      - name: Build
+        id: build
+        env:
+          EVENT: ${{ github.event_name }}
+          WANT_MODELS: ${{ inputs.models }}
+        run: |
+          # a pull request builds the core only (no 4 GB download); a run or a tag builds both parts
+          models=true
+          if [ "$EVENT" = pull_request ] || [ "$WANT_MODELS" = false ]; then models=false; fi
+          flags=""; [ "$models" = true ] || flags="--no-models"
+          tools/make_pi_package.sh out --arch aarch64 $flags | tee build.txt
+          name=$(basename "$(ls -d out/IBMM_Pi_*_aarch64 | head -1)")
+          echo "name=$name" >> "$GITHUB_OUTPUT"; echo "models=$models" >> "$GITHUB_OUTPUT"
+          echo "::notice title=Pi package::$name: $(cd out && du -h ${name}_*.tar* | tr '\n' ' ' | tr '\t' ' ')"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ibmm-pi-core
+          path: |
+            out/*_core.tar.gz
+            out/*_SHA256SUMS.txt
+          compression-level: 0
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: steps.build.outputs.models == 'true'
+        with:
+          name: ibmm-pi-models
+          path: out/*_models.tar
+          compression-level: 0
+          retention-days: 30
+
+  test-keyless:
+    name: Install keyless on arm64 (${{ matrix.debian }})
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    strategy:
+      fail-fast: false
+      matrix:
+        debian: [bookworm, trixie]
+    container: debian:${{ matrix.debian }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ibmm-pi-core
+      - name: Install, a note, HTTPS, upgrade, uninstall
+        run: |
+          set -euo pipefail
+          tar -xzf *_core.tar.gz && cd IBMM_Pi_*/
+          ./install.sh --keyless --no-systemd --org-name "Test Organisation" | tee ../install.txt
+          /opt/ibmm/venv/bin/python - <<'PY'
+          import json, ssl, urllib.parse, urllib.request
+          b = "http://127.0.0.1:8788/v1"
+          ws = json.load(urllib.request.urlopen(b + "/workspaces"))[0]["id"]
+          d = urllib.parse.urlencode({"text": "Ask Thabo to service the forklift by Friday", "wait": "true"}).encode()
+          r = json.load(urllib.request.urlopen(urllib.request.Request(f"{b}/workspaces/{ws}/capture", data=d), timeout=60))
+          assert r["state"] in ("applied", "needs_review"), r
+          # trust exactly the brain's own certificate, as the phones do (no name check: it is reached by IP here)
+          ctx = ssl.create_default_context(cafile="/var/lib/ibmm/brain/tls/cert.pem"); ctx.check_hostname = False
+          assert urllib.request.urlopen("https://127.0.0.1:9788/app/", context=ctx).status == 200
+          print("note:", r["state"], "| HTTPS app: 200")
+          PY
+          ./install.sh --keyless --no-systemd > ../upgrade.txt; grep -q "workspace kept" ../upgrade.txt
+          ls /var/lib/ibmm/archive | grep -q pre-upgrade
+          /opt/ibmm/uninstall.sh --purge --yes
+          [ ! -e /opt/ibmm ] && [ ! -e /var/lib/ibmm ]
+          echo "::notice title=Pi keyless ${{ matrix.debian }} arm64::installed, note filed, HTTPS served, upgraded with backup, removed"
+
+  test-full:
+    name: Install with the models on arm64 (bookworm)
+    needs: build
+    if: needs.build.outputs.models == 'true'
+    runs-on: ubuntu-24.04-arm
+    container: debian:bookworm
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: ibmm-pi-core
+      - uses: actions/download-artifact@v7
+        with:
+          name: ibmm-pi-models
+      - name: Install with Gemma, EmbeddingGemma and Whisper
+        run: |
+          set -euo pipefail
+          tar -xzf *_core.tar.gz && tar -xf *_models.tar && cd IBMM_Pi_*/
+          start=$(date +%s)
+          ./install.sh --no-systemd --org-name "Test Workshop" --about "We repair trucks and run a parts store" | tee ../install.txt
+          echo "::notice title=Pi full install::$(( $(date +%s) - start )) s on the arm64 runner (not a Pi)"
+      - name: Notes through Gemma
+        run: |
+          /opt/ibmm/venv/bin/python - <<'PY'
+          import json, time, urllib.parse, urllib.request
+          b = "http://127.0.0.1:8788"
+          h = json.load(urllib.request.urlopen(b + "/api/health"))
+          print("health:", h.get("routers"), "| stt:", h.get("stt"))
+          assert h.get("stt"), "speech engine missing"
+          ws = json.load(urllib.request.urlopen(b + "/v1/workspaces"))[0]["id"]
+          for text in ("The forklift in bay 2 is leaking hydraulic oil", "Order ten brake pads for the Isuzu truck by Monday"):
+              t = time.time()
+              d = urllib.parse.urlencode({"text": text, "wait": "true"}).encode()
+              r = json.load(urllib.request.urlopen(urllib.request.Request(f"{b}/v1/workspaces/{ws}/capture", data=d), timeout=600))
+              routers = [e.get("router") for e in r.get("events", [])]
+              print(f"{time.time() - t:6.1f} s  {r['state']:<12} {routers}  {text}")
+              assert r["state"] in ("applied", "needs_review"), r
+          m = json.load(urllib.request.urlopen(f"{b}/v1/workspaces/{ws}/mindmap"))
+          print("map nodes:", len(m["nodes"]))
+          PY
+      - name: Uninstall
+        run: /opt/ibmm/uninstall.sh --purge --yes

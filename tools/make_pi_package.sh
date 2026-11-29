@@ -65,7 +65,7 @@ say "desktop UI: npm ci + build"
 cp -a apps/desktop/dist "$pkg/app/apps/desktop/dist"
 
 say "Python $PY_VERSION ($ARCH, standalone)"
-uv python install "cpython-$PY_VERSION-linux-$ARCH-gnu" --install-dir "$work/py" >/dev/null
+uv python install --no-bin "cpython-$PY_VERSION-linux-$ARCH-gnu" --install-dir "$work/py" >/dev/null 2>&1
 pydir="$(find "$work/py" -maxdepth 1 -type d -name "cpython-$PY_VERSION.*-linux-$ARCH-gnu" | head -1)"
 [ -n "$pydir" ] || { echo "standalone Python not found in $work/py" >&2; exit 1; }
 cp -a "$pydir" "$pkg/python"
